@@ -1,8 +1,10 @@
 import sqlite3
+from dataclasses import field
+
 from fastapi import FastAPI, HTTPException
 from database import get_db_connection
 from schemas import TaskResponse, TaskCreate, TaskUpdate
-from typing import List
+from typing import List, Optional, Literal
 
 
 app = FastAPI()
@@ -33,14 +35,32 @@ def task_create(task: TaskCreate):
 
 
 @app.get('/tasks', response_model=List[TaskResponse])
-def get_tasks():
+def get_tasks(
+        status: Optional[Literal['pending', 'in_progress', 'done']] = None,
+        sort: Optional[str] = None
+        ):
     connect = None
     try:
         connect = get_db_connection()
         cursor = connect.cursor()
 
-        query = '''SELECT * FROM tasks'''
-        cursor.execute(query)
+        if status:
+            query = '''SELECT * FROM tasks WHERE status = ?'''
+        else:
+            query = '''SELECT * FROM tasks'''
+        if sort:
+            if sort.startswith('-'):
+                field = sort[1:]
+                direction = 'DESC'
+            else:
+                field = sort
+                direction = 'ASC'
+            query += f' ORDER BY {field} {direction}'
+
+        if status:
+            cursor.execute(query, (status, ))
+        else:
+            cursor.execute(query)
         result = cursor.fetchall()
         return [TaskResponse(**dict(row)) for row in result]
 
